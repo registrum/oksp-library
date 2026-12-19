@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><title>Библиотека</title>
+<h1>Выдача книг</h1>
+<label>Статус <select id="status"><option value="all">Все</option><option value="active">На руках</option><option value="late">Просроченные</option><option value="returned">Возвращённые</option></select></label>
+<label>Страница <input id="page" type="number" min="1" value="1"></label>
+<button id="list">Показать список</button> <button id="summary">Сводка</button>
+<p><label>Номер выдачи <input id="loan" type="number" min="1"></label>
+<button id="detail">Карточка</button> <button id="return">Возврат</button></p>
+<p><label>Читатель <input id="reader" type="number" min="1"></label>
+<label>Экземпляр <input id="copy" type="number" min="1"></label> <button id="issue">Выдать</button></p>
+<pre id="result" aria-live="polite"></pre>
+<script>
+const byId = id => document.getElementById(id);
+async function show(path, options) {
+  const response = await fetch('/api/' + path, options);
+  byId('result').textContent = JSON.stringify(await response.json(), null, 2);
+}
+byId('list').onclick = () => show('loans?status=' + byId('status').value + '&page=' + byId('page').value);
+byId('summary').onclick = () => show('summary');
+byId('detail').onclick = () => show('loans/' + byId('loan').value);
+byId('return').onclick = () => show('loans/' + byId('loan').value + '/return', {method:'POST'});
+byId('issue').onclick = () => show('loans', {method:'POST', headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({reader_id:Number(byId('reader').value),copy_id:Number(byId('copy').value)})});
+</script></html>

@@ -1,0 +1,29 @@
+name: alexander_agafonov
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: alexander_agafonov
+      POSTGRES_USER: library
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "library", "-d", "alexander_agafonov"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    environment:
+      LIBRARY_PASSWORD: ${LIBRARY_PASSWORD:?Set LIBRARY_PASSWORD}
+      DATABASE_URL: postgresql://library:${DB_PASSWORD:?Set DB_PASSWORD}@db/alexander_agafonov
+    ports:
+      - "127.0.0.1:28091:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  data:
