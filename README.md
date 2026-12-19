@@ -29,8 +29,16 @@
 
 Обложки и PDF хранятся по SHA-256 в закрытом бакете. PUT /api/books/{id}/files/{kind} принимает application/octet-stream, kind равен cover или scan. Повторный запуск миграции пропускает перенесённые данные.
 
+## Версии для проверки
+
+* [ДЗ 1](https://github.com/registrum/oksp-library/tree/d03cc98033e4d19358921036345073ad5be524a9) — приложение и исходные замеры.
+* [ДЗ 2](https://github.com/registrum/oksp-library/tree/e6f81fdd6862470e94293eb8c6dce36b9e42f7e1) — исходный сервис и нагрузочный тест. В этом коммите step.js расположен в корне.
+* ДЗ 3 — текущая ветка main. [Сценарий k6](load/step.js) перенесён в каталог load без изменения профиля.
+
 ## Нагрузка
+
+Для полного испытания вместо small задайте work, затем повторите миграцию. Перед следующей ступенью восстановите выдачи командой `docker compose -f compose.yaml -f object-storage.yaml exec -T api python reset.py`. Она очищает выдачи и предназначена только для рабочего набора на учебном стенде. Не запускайте заполнение на ценных данных.
 
 На рабочей базе запустите ступень на 30 секунд. Для сводки задайте PROFILE=heavy. Удваивайте RATE до превышения порога.
 
-    docker run --rm --network alexander_agafonov_opt_default -v "$PWD:/load:ro" -e LIBRARY_PASSWORD grafana/k6:0.55.0 run -e PROFILE=mixed -e RATE=2 -e HEAVY=summary /load/step.js
+    docker run --rm --network alexander_agafonov_opt_default -v "$PWD/load:/load:ro" -e LIBRARY_PASSWORD grafana/k6:0.55.0 run -e PROFILE=mixed -e RATE=2 -e HEAVY=summary /load/step.js
