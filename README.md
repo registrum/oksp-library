@@ -21,3 +21,10 @@
 | GET /api/books/{id}/files/{kind} | ID книги, cover или scan | 200, PNG или PDF. 404 при отсутствии файла |
  
 Маршруты требуют авторизации и возвращают 401 гостю. Правило стенда задаёт срок выдачи 14 дней и штраф 10 рублей за день просрочки. Повторный возврат сохраняет первоначальную дату.
+
+
+## Нагрузка
+
+На рабочей базе запустите ступень на 30 секунд. Для сводки задайте PROFILE=heavy. Удваивайте RATE до превышения порога.
+
+    docker run --rm --network alexander_agafonov_default -v "$PWD:/load:ro" -e LIBRARY_PASSWORD grafana/k6:0.55.0 run -e PROFILE=mixed -e RATE=2 -e HEAVY=summary /load/step.js
