@@ -1,15 +1,15 @@
 # Выдача книг в библиотеке
 
-Вариант 1. Веб-интерфейс работает по адресу http://127.0.0.1:28091/.
-Перед запуском задайте в окружении DB_PASSWORD (буквы и цифры), LIBRARY_PASSWORD. Учётная запись приложения — librarian. Не добавляйте значения в Git.
+Вариант 1. Веб-интерфейс работает по адресу http://127.0.0.1:28093/.
+Перед запуском задайте в окружении DB_PASSWORD (буквы и цифры), LIBRARY_PASSWORD и STORAGE_PASSWORD (от 12 символов). Учётная запись приложения — librarian. Не добавляйте значения в Git.
 
 Запуск базы, сервиса, тестов и заполнение малой учебной базы:
 
-    docker compose up -d --build --wait
-    docker compose exec -T api pytest -q
-    docker compose exec -T api python seed.py small
+    docker compose -f compose.yaml -f object-storage.yaml up -d --build --wait
+    docker compose -f compose.yaml -f object-storage.yaml exec -T api pytest -q
+    docker compose -f compose.yaml -f object-storage.yaml exec -T api python seed.py small
 
-Команда `seed.py work` пересоздаёт только учебные записи этого проекта и создаёт 60 000 выдач. Замер `docker compose exec -T api python measure.py` выполняет прогрев, 20 повторов и отдельный визит для статистики PostgreSQL. 
+Команда `seed.py work` пересоздаёт только учебные записи этого проекта и создаёт 60 000 выдач. Замер `docker compose -f compose.yaml -f object-storage.yaml exec -T api python measure.py` выполняет прогрев, 20 повторов и отдельный визит для статистики PostgreSQL. 
 
 | Метод и путь | Параметры | Ответ и ошибки |
 |---|---|---|
@@ -23,8 +23,14 @@
 Маршруты требуют авторизации и возвращают 401 гостю. Правило стенда задаёт срок выдачи 14 дней и штраф 10 рублей за день просрочки. Повторный возврат сохраняет первоначальную дату.
 
 
+После наполнения запустите миграцию. Команды для Bash из корня проекта
+
+    docker compose -f compose.yaml -f object-storage.yaml exec -T api python migration.py
+
+Обложки и PDF хранятся по SHA-256 в закрытом бакете. PUT /api/books/{id}/files/{kind} принимает application/octet-stream, kind равен cover или scan. Повторный запуск миграции пропускает перенесённые данные.
+
 ## Нагрузка
 
 На рабочей базе запустите ступень на 30 секунд. Для сводки задайте PROFILE=heavy. Удваивайте RATE до превышения порога.
 
-    docker run --rm --network alexander_agafonov_default -v "$PWD:/load:ro" -e LIBRARY_PASSWORD grafana/k6:0.55.0 run -e PROFILE=mixed -e RATE=2 -e HEAVY=summary /load/step.js
+    docker run --rm --network alexander_agafonov_opt_default -v "$PWD:/load:ro" -e LIBRARY_PASSWORD grafana/k6:0.55.0 run -e PROFILE=mixed -e RATE=2 -e HEAVY=summary /load/step.js

@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from psycopg.rows import dict_row
 from pydantic import BaseModel
+from fastapi import Body
 
 app = FastAPI(title="Электронная библиотека")
 basic = HTTPBasic()
@@ -78,9 +79,10 @@ def summary():
         counts = conn.execute("""SELECT count(*) FILTER(WHERE returned_on IS NULL) AS active,
            count(*) FILTER(WHERE returned_on IS NULL AND due_on < current_date) AS overdue
            FROM loans""").fetchone()
-        top = conn.execute("""SELECT b.id, b.title, count(*) AS loans FROM loans l
-            JOIN copies c ON c.id=l.copy_id JOIN books b ON b.id=c.book_id
-            GROUP BY b.id ORDER BY loans DESC,b.id LIMIT 10""").fetchall()
+        top = conn.execute("""SELECT b.id, b.title, t.loans FROM (
+            SELECT c.book_id, count(*) AS loans FROM loans l JOIN copies c ON c.id=l.copy_id
+            GROUP BY c.book_id ORDER BY loans DESC,c.book_id LIMIT 10
+        ) t JOIN books b ON b.id=t.book_id ORDER BY t.loans DESC,b.id""").fetchall()
     return dict(counts, popular=top)
 
 
@@ -117,6 +119,24 @@ def return_book(loan_id: int):
     return show_loan(row)
 
 
+@app.put("/api/books/{book_id}/files/{kind}", dependencies=[Depends(login)])
+def upload(book_id:int, kind:str, data:bytes=Body(media_type="application/octet-stream")):
+    import hashlib
+    from migration import BUCKET, storage_client, save_verified
+    mime = {"cover":"image/png","scan":"application/pdf"}.get(kind)
+    if not mime or not data or len(data)>8388608:
+        raise HTTPException(422, "Недопустимый файл")
+    if not data.startswith(b"%PDF-" if kind=="scan" else bytes.fromhex("89504e470d0a1a0a")):
+        raise HTTPException(422, "Неверный формат")
+    key=f"books/{kind}/{hashlib.sha256(data).hexdigest()}"
+    with database() as conn:
+        if not conn.execute("SELECT id FROM books WHERE id=%s FOR UPDATE",(book_id,)).fetchone():
+            raise HTTPException(404, "Книга не найдена")
+        save_verified(storage_client(),key,data,mime)
+        conn.execute(f"UPDATE books SET {kind}=NULL,{kind}_key=%s WHERE id=%s",(key,book_id))
+    return {"size":len(data),"key":key}
+
+
 @app.get("/api/books/{book_id}/files/{kind}", dependencies=[Depends(login)])
 def file(book_id: int, kind: str):
     fields = {"cover": ("cover","image/png"), "scan": ("scan","application/pdf")}
@@ -124,8 +144,23 @@ def file(book_id: int, kind: str):
         raise HTTPException(404, "Тип файла не найден")
     field, content_type = fields[kind]
     with database() as conn:
-        row = conn.execute(f"SELECT {field} AS content FROM books WHERE id=%s", (book_id,)).fetchone()
-    if not row or row["content"] is None:
+        row = conn.execute(f"SELECT {field} AS content, {field}_key AS object_key FROM books WHERE id=%s", (book_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Файл не найден")
+    if row["object_key"]:
+        from migration import BUCKET, storage_client
+        from fastapi.responses import StreamingResponse
+        from contextlib import closing
+
+        source = storage_client().get_object(Bucket=BUCKET, Key=row["object_key"])
+        def chunks():
+            with closing(source["Body"]) as stream:
+                yield from stream.iter_chunks(64 * 1024)
+
+        return StreamingResponse(chunks(), media_type=content_type, headers={
+            "Cache-Control":"no-store", "Content-Length":str(source["ContentLength"]),
+        })
+    if row["content"] is None:
         raise HTTPException(404, "Файл не найден")
     return Response(bytes(row["content"]), media_type=content_type,
                     headers={"Cache-Control": "no-store"})

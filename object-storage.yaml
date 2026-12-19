@@ -1,0 +1,19 @@
+services:
+  api:
+    environment:
+      S3_ENDPOINT: http://storage:9000
+      S3_ACCESS_KEY: library
+      S3_SECRET_KEY: ${STORAGE_PASSWORD:?Set STORAGE_PASSWORD}
+    depends_on:
+      storage:
+        condition: service_started
+  storage:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: library
+      MINIO_ROOT_PASSWORD: ${STORAGE_PASSWORD:?Set STORAGE_PASSWORD}
+    volumes:
+      - objects:/data
+volumes:
+  objects:
